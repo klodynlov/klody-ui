@@ -33,6 +33,7 @@ function AgentApp() {
     projectInfo,
     sendMessage,
     uploadImage,
+    prepareCollaboration,
     changeModel,
     newSession,
     loadSession,
@@ -203,6 +204,8 @@ function AgentApp() {
             sessionId={status.sessionId}
             disabled={!status.connected}
             thinking={status.thinking || messages.some(m => m.questionState === "pending" || m.approvalState === "pending")}
+            onPrepare={status.model === "auto" && messages.length === 0 &&
+              availableModels.includes("Collaboration · Qwen + Nano") ? prepareCollaboration : undefined}
             onSend={sendMessage}
             onUploadImage={uploadImage}
             onStop={stopGeneration}

@@ -713,6 +713,15 @@ export function useAgent() {
     return true;
   }, [sendControl, respondQuestion, messages]);
 
+  const prepareCollaboration = useCallback(() => {
+    // Une optimisation facultative ne doit ni effacer une erreur ni retarder un envoi.
+    const ws = wsRef.current;
+    if (pendingResumeRef.current || ws?.readyState !== WebSocket.OPEN) return;
+    try {
+      ws.send(JSON.stringify({ type: "prepare_collaboration" }));
+    } catch { /* La saisie continue même si le serveur est indisponible. */ }
+  }, []);
+
   const changeModel = useCallback((model: string) => {
     sendControl({ type: "model_change", model });
   }, [sendControl]);
@@ -837,6 +846,7 @@ export function useAgent() {
     projectInfo,
     sendMessage,
     uploadImage,
+    prepareCollaboration,
     changeModel,
     newSession,
     loadSession,
