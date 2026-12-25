@@ -19,6 +19,7 @@ export type WSEvent = Record<string, unknown>;
 export async function stubRest(page: Page, opts: {
   backend?: "ollama" | "mlx";
   model?: string;
+  models?: string[];
   ollama?: boolean;
   libraryBrainUp?: boolean;
   mcpActive?: boolean;
@@ -35,7 +36,7 @@ export async function stubRest(page: Page, opts: {
     model: opts.model ?? "mlx-community/Qwen3-Coder-30B-A3B-Instruct-4bit-dwq-v2",
     backend: opts.backend ?? "mlx",
     mcp_server_active: opts.mcpActive ?? true,
-    models: [
+    models: opts.models ?? [
       "mlx-community/Qwen3-Coder-30B-A3B-Instruct-4bit-dwq-v2",
       "qwen2.5-coder:32b",
     ],

@@ -1,3 +1,4 @@
+import { suggestsCollaboration } from "../collaborationHint";
 import { useCallback, useRef, useState } from "react";
 import { useDraft } from "../hooks/useDraft";
 import { alpha, colors, radii, shadows } from "../theme";
@@ -8,6 +9,7 @@ interface Props {
   sessionId: string;
   disabled: boolean;
   thinking: boolean;
+  onPrepare?: () => void;
   onSend: (text: string, imagePaths?: string[]) => boolean;
   onUploadImage: (file: File) => Promise<{ name: string; path: string }>;
   onStop: () => void;
@@ -20,7 +22,8 @@ const MAX_IMAGE_SIZE = 60 * 1024 * 1024; // 60 Mo — doit rester ≤ VL_MAX_IMA
 const ACCEPTED_EXTENSIONS = ".py,.js,.ts,.tsx,.jsx,.md,.txt,.json,.yaml,.yml,.toml,.rs,.go,.sh,.bash,.zsh,.css,.html,.xml,.sql,.env,.cfg,.ini,.log";
 const ACCEPTED_IMAGE_TYPES = "image/png,image/jpeg,image/webp,image/gif,image/bmp";
 
-export function InputBar({ sessionId, disabled, thinking, onSend, onUploadImage, onStop, onCommand }: Props) {
+export function InputBar({ sessionId, disabled, thinking, onPrepare, onSend, onUploadImage, onStop, onCommand }: Props) {
+  const hinted = useRef<string | null>(null);
   const [text, setText] = useDraft(sessionId);
   const [attachment, setAttachment] = useState<{ name: string; content: string } | null>(null);
   const [images, setImages] = useState<{ name: string; path: string; url: string }[]>([]);
@@ -129,6 +132,11 @@ export function InputBar({ sessionId, disabled, thinking, onSend, onUploadImage,
 
   const handleInput = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
     setText(e.target.value);
+    if (onPrepare && sessionId && hinted.current !== sessionId && !disabled && !thinking &&
+        !uploading && !attachment && images.length === 0 && suggestsCollaboration(e.target.value)) {
+      hinted.current = sessionId;
+      onPrepare();
+    }
     setDismissed(false);
     setActiveIndex(0);
     const el = e.target;
