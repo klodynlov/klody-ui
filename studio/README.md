@@ -170,3 +170,17 @@ Validation sur le poste équipé, le 18 septembre 2026 : 43 tests Python ciblés
 réelle de « douleur aux oreilles » en français dans le navigateur et le bundle
 natif. Les 60 résultats antérieurs étaient inchangés. Aucun document ni résultat
 utilisateur n’est inclus dans ce dépôt.
+
+### Priorité GPU
+
+Avant chaque commande de calcul, le Studio attend jusqu’à 32 secondes si
+Klody Core signale une requête en cours ou en attente sur le port local 8090.
+La file reste annulable. L’import de fichiers passe directement. Une commande
+déjà lancée va jusqu’au prochain point de contrôle entre commandes, même si
+Nano arrive pendant un entraînement. Le Studio ne suspend aucun processus.
+
+Pendant une commande, le Studio signale son activité à Library Brain par un
+verrou exclusif sur `gpu.lock` dans le dossier d’état du Studio. Le fichier
+peut rester sur disque après la fin du calcul. Seule la détention du verrou
+compte. Sans Core, le Studio fonctionne toujours. Définir
+`KLODY_GPU_COOPERATION=0` pour désactiver la coordination dans ce service.
