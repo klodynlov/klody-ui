@@ -3,6 +3,7 @@ from __future__ import annotations
 import contextlib
 import fcntl
 import hashlib
+from http.client import HTTPConnection, HTTPException as HTTPError
 import json
 import os
 from pathlib import Path
@@ -75,6 +76,43 @@ def model_info(model):
         'category': spec['category'], 'dataset': dataset.get('counts', {}), 'metrics': scores,
         'code_metrics': code_metrics, 'validation_gate': selection.get('meets_baseline_gate'),
         'fidelity': read(root / 'reports/grounding_summary.json', {}), 'experimental': True, 'evaluated': bool(comparison) and (model != 'code' or bool(code_metrics)), 'preparation': read(root / 'runs/status.json', {})}
+
+def core_busy():
+    """Only ask for the local scheduling flag. Never send job or model data."""
+    connection = HTTPConnection('127.0.0.1', 8090, timeout=0.25)
+    try:
+        connection.request('GET', '/healthz')
+        with connection.getresponse() as reply:
+            if reply.status != 200:
+                return False
+            data = json.loads(reply.read(65536))
+            return isinstance(data, dict) and data.get('gpu_busy') is True
+    except (OSError, HTTPError, ValueError, RecursionError):
+        return False
+    finally:
+        connection.close()
+
+
+@contextlib.contextmanager
+def gpu_slot(state, kind, cancelled):
+    """Wait outside the engine mutex. The existing service lease serializes writers."""
+    if kind == 'music_import' or os.getenv('KLODY_GPU_COOPERATION', '1') != '1':
+        yield
+        return
+    deadline = time.monotonic() + 32
+    while not cancelled() and core_busy():
+        left = deadline - time.monotonic()
+        if left <= 0:
+            break
+        time.sleep(min(left, 0.25))
+    # A missing or inaccessible courtesy signal must not fail the job.
+    with contextlib.ExitStack() as stack:
+        if not cancelled():
+            with contextlib.suppress(OSError):
+                handle = stack.enter_context((state / 'gpu.lock').open('a'))
+                fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        yield
+
 
 class Engine:
     def __init__(self, state=STATE):
@@ -170,23 +208,27 @@ class Engine:
                 write(folder / 'request.json', {**job, 'state': str(self.state)})
                 commands = self.commands(job)
                 for index, command in enumerate(commands):
-                    with self.lock:
-                        if self.jobs[ident]['status'] == 'cancelled': break
-                        self.update(ident, phase=('Recherche et réponse' if job['kind']=='chat' else f'Étape {index+1}/{len(commands)}'))
-                        log = (folder / 'output.log').open('a')
-                        env = {**os.environ, 'HF_HUB_OFFLINE': '1', 'HF_HUB_DISABLE_TELEMETRY': '1', 'TOKENIZERS_PARALLELISM': 'false', 'PYTHONUNBUFFERED': '1'}
-                        # One process group per job, including MLX export children.
-                        proc = subprocess.Popen(command, cwd=HERE, stdout=log, stderr=log, env=env, start_new_session=True)
-                        self.process = (ident, proc)
-                    try: code = proc.wait(timeout=7200 if job['kind'] not in ('chat','translate') else 600)
-                    except subprocess.TimeoutExpired:
-                        os.killpg(proc.pid, signal.SIGTERM)
-                        try: proc.wait(timeout=5)
-                        except subprocess.TimeoutExpired: os.killpg(proc.pid, signal.SIGKILL); proc.wait()
-                        raise RuntimeError('Durée maximale dépassée.')
-                    finally:
-                        log.close()
-                        with self.lock: self.process = None
+                    def cancelled():
+                        with self.lock:
+                            return self.stopping or self.jobs[ident]['status'] == 'cancelled'
+
+                    with gpu_slot(self.state, job['kind'], cancelled):
+                        with self.lock:
+                            if cancelled(): break
+                            self.update(ident, phase=('Recherche et réponse' if job['kind']=='chat' else f'Étape {index+1}/{len(commands)}'))
+                            env = {**os.environ, 'HF_HUB_OFFLINE': '1', 'HF_HUB_DISABLE_TELEMETRY': '1', 'TOKENIZERS_PARALLELISM': 'false', 'PYTHONUNBUFFERED': '1'}
+                            # One process group per job, including MLX export children.
+                            with (folder / 'output.log').open('a') as log:
+                                proc = subprocess.Popen(command, cwd=HERE, stdout=log, stderr=log, env=env, start_new_session=True)
+                            self.process = (ident, proc)
+                        try: code = proc.wait(timeout=7200 if job['kind'] not in ('chat','translate') else 600)
+                        except subprocess.TimeoutExpired:
+                            os.killpg(proc.pid, signal.SIGTERM)
+                            try: proc.wait(timeout=5)
+                            except subprocess.TimeoutExpired: os.killpg(proc.pid, signal.SIGKILL); proc.wait()
+                            raise RuntimeError('Durée maximale dépassée.')
+                        finally:
+                            with self.lock: self.process = None
                     if self.jobs[ident]['status'] == 'cancelled': break
                     if code: raise RuntimeError('Le moteur a interrompu cette opération. Consultez le journal.')
                 with self.lock:
@@ -213,9 +255,11 @@ class Engine:
         return job
 
     def close(self):
-        self.stopping = True
         with self.lock:
-            if self.process: self.cancel(self.process[0])
+            self.stopping = True
+            for ident, job in self.jobs.items():
+                if job['status'] == 'running':
+                    self.cancel(ident)
         self.q.put(None)
         if self.thread: self.thread.join(timeout=6)
         if hasattr(self,'lease'): self.lease.close()

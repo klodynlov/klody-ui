@@ -110,4 +110,59 @@ class StudioTests(unittest.TestCase):
         ident='b'*32;s.write(Path(self.temp.name)/'versions'/ident/'studio_version.json',{'model':'music'})
         self.assertEqual(self.client.post('/api/evaluate',json={'version':ident},headers=HEADERS).status_code,409)
 
+class PriorityTests(unittest.TestCase):
+    def setUp(self):
+        env = patch.dict(s.os.environ, {'KLODY_GPU_COOPERATION': '1'})
+        env.start()
+        self.addCleanup(env.stop)
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.state = Path(temp.name)
+
+    def test_strict_local_flag_and_unavailable_gateway(self):
+        with patch.object(s, 'HTTPConnection') as conn:
+            client = conn.return_value
+            response = client.getresponse.return_value.__enter__.return_value
+            response.status = 200
+            response.read.return_value = b'{"gpu_busy":true}'
+            self.assertTrue(s.core_busy())
+            conn.assert_called_once_with('127.0.0.1', 8090, timeout=0.25)
+            client.request.assert_called_once_with('GET', '/healthz')
+            response.read.return_value = b'{"gpu_busy":"true"}'
+            self.assertFalse(s.core_busy())
+            client.request.side_effect = TimeoutError()
+            self.assertFalse(s.core_busy())
+            self.assertEqual(client.close.call_count, 3)
+
+    def test_command_lock_released_on_error(self):
+        path = self.state/'gpu.lock'
+        with patch.object(s, 'core_busy', side_effect=[True, False]), patch.object(s.time, 'sleep') as sleep:
+            with self.assertRaises(RuntimeError):
+                with s.gpu_slot(self.state, 'evaluate', lambda: False):
+                    sleep.assert_called_once_with(0.25)
+                    with path.open('rb') as probe, self.assertRaises(BlockingIOError):
+                        s.fcntl.flock(probe, s.fcntl.LOCK_SH | s.fcntl.LOCK_NB)
+                    raise RuntimeError()
+        with path.open('rb') as probe:
+            s.fcntl.flock(probe, s.fcntl.LOCK_SH | s.fcntl.LOCK_NB)
+
+    def test_deadline_import_and_opt_out(self):
+        with patch.object(s,'core_busy',return_value=True) as busy, patch.object(s.time,'monotonic',side_effect=[0,32]):
+            with s.gpu_slot(self.state, 'train', lambda: False): pass
+            with s.gpu_slot(self.state, 'music_import', lambda: False): pass
+            with patch.dict(s.os.environ, {'KLODY_GPU_COOPERATION':'0'}):
+                with s.gpu_slot(self.state, 'chat', lambda: False): pass
+            busy.assert_called_once()
+
+    def test_cancel_during_wait_never_spawns(self):
+        engine = s.Engine(self.state)
+        job = engine.create('chat','music')
+        engine.q.put(None)
+        with patch.object(s,'core_busy',return_value=True), patch.object(s.time,'sleep',side_effect=lambda _: engine.cancel(job['id'])), patch.object(s.subprocess,'Popen') as launch:
+            engine.loop()
+            launch.assert_not_called()
+        self.assertEqual(engine.jobs[job['id']]['status'],'cancelled')
+        self.assertFalse((self.state/'gpu.lock').exists())
+
+
 if __name__=='__main__':unittest.main()
