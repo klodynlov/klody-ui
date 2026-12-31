@@ -953,7 +953,7 @@ export function ChatPanel({ messages, status, sessions, onSend, onLoad, onApprov
   const lastMessageCount = useRef(0);
   const [showScrollTop, setShowScrollTop] = useState(false);
 
-  // Detect manual scroll-up + show "↑ Haut" button when scrolled past 300px
+  // Detect manual scroll-up + show the "↑" button when scrolled past 300px
   const handleScroll = useCallback(() => {
     const el = containerRef.current;
     if (!el) return;
@@ -1006,26 +1006,31 @@ export function ChatPanel({ messages, status, sessions, onSend, onLoad, onApprov
         <div ref={bottomRef} />
       </div>
 
-      {/* Bouton flottant "↑ Haut" quand scrollé loin du début */}
+      {/* Bouton flottant "↑" quand scrollé loin du début */}
       {showScrollTop && (
         <button
           onClick={scrollToTop}
           title="Remonter au début"
+          aria-label="Remonter au début"
           style={{
+            // Dans la marge droite du fil (36 px), à gauche de l'ascenseur :
+            // un libellé « ↑ Haut » débordait sur la fin des lignes.
             position: "absolute",
             top: "16px",
-            right: "20px",
+            right: "10px",
+            width: "24px",
+            height: "24px",
+            justifyContent: "center",
             background: colors.bg,
             border: `1px solid ${colors.borderStrong}`,
             borderRadius: radii.pill,
             color: colors.text,
             fontSize: "12px",
             fontWeight: 500,
-            padding: "6px 14px",
+            padding: 0,
             cursor: "pointer",
             display: "flex",
             alignItems: "center",
-            gap: "6px",
             boxShadow: shadows.md,
             transition: "all 0.15s",
             zIndex: 10,
@@ -1042,7 +1047,7 @@ export function ChatPanel({ messages, status, sessions, onSend, onLoad, onApprov
             (e.currentTarget as HTMLButtonElement).style.borderColor = colors.borderStrong;
           }}
         >
-          ↑ Haut
+          ↑
         </button>
       )}
     </div>

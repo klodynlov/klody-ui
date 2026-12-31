@@ -275,6 +275,7 @@ export function Sidebar({ sessions, currentSessionId, memories, projectInfo, tab
               <div
                 key={s.id}
                 style={{
+                  position: "relative",
                   display: "flex",
                   alignItems: "stretch",
                   borderLeft: isCurrent ? `3px solid ${colors.accentAmber}` : "3px solid transparent",
@@ -311,7 +312,7 @@ export function Sidebar({ sessions, currentSessionId, memories, projectInfo, tab
                   <button
                     onClick={() => onLoad(s.id)}
                     style={{
-                      flex: 1, textAlign: "left", padding: "10px 6px 10px 12px",
+                      flex: 1, textAlign: "left", padding: "10px 12px 10px 12px",
                       background: "transparent", border: "none", cursor: "pointer",
                       minWidth: 0, fontFamily: "inherit",
                     }}
@@ -328,7 +329,9 @@ export function Sidebar({ sessions, currentSessionId, memories, projectInfo, tab
                   </button>
                 )}
                 {!isRenaming && (
-                  <div style={{ display: "flex", alignItems: "center", flexShrink: 0, paddingRight: "4px" }}>
+                  // Sur la ligne « N msgs », pas à côté du titre : quatre icônes en
+                  // colonne ne laissaient lire que la date (« 31/12 18:47 — … »).
+                  <div style={{ position: "absolute", right: "4px", bottom: "6px", height: "20px", display: "flex", alignItems: "stretch" }}>
                     <button
                       title="Renommer"
                       style={iconBtn}

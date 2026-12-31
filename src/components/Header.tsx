@@ -54,7 +54,7 @@ function ContextGauge({ used, window: win }: { used: number; window: number }) {
       style={{ display: "flex", alignItems: "center", gap: "6px", fontSize: "11px", color: colors.textMuted, flexShrink: 0 }}
     >
       <span style={{ fontFamily: "var(--font-mono)" }}>{k(used)}/{k(win)}</span>
-      <div style={{ width: "46px", height: "5px", borderRadius: radii.pill, background: colors.bgMuted, overflow: "hidden" }}>
+      <div className="header-gauge-bar" style={{ width: "46px", height: "5px", borderRadius: radii.pill, background: colors.bgMuted, overflow: "hidden" }}>
         <div style={{ width: `${pct}%`, height: "100%", background: tone, transition: "width 0.3s, background 0.3s" }} />
       </div>
     </div>
@@ -173,7 +173,7 @@ export function Header({ status, availableModels, onModelChange, onNewSession, o
 
       {/* Session compteur (sans hex) */}
       {status.messageCount > 0 && (
-        <span style={{ color: colors.textMuted, fontSize: "11.5px" }}>
+        <span className="header-count" style={{ color: colors.textMuted, fontSize: "11.5px" }}>
           {status.messageCount} {status.messageCount === 1 ? "message" : "messages"}
         </span>
       )}
@@ -208,7 +208,7 @@ export function Header({ status, availableModels, onModelChange, onNewSession, o
         }}
       >
         + Nouvelle
-        <span style={{ opacity: 0.7, fontSize: "10px" }}>⌘K</span>
+        <span className="header-shortcut" style={{ opacity: 0.7, fontSize: "10px" }}>⌘K</span>
       </button>
 
       {/* Connection dot */}
