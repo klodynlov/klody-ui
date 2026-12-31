@@ -23,7 +23,22 @@ dialog::backdrop { background: rgb(0 0 0 / 35%); }
 }
 .app-sidebar { display: flex; }
 .sidebar-toggle, .sidebar-backdrop { display: none; }
-@media (max-width: 1000px) {
+/* L'en-tête tient sur une ligne : rien ne se replie ni ne se comprime, sauf le
+   sélecteur de modèle, et le secondaire s'efface quand la place manque. La
+   fenêtre s'ouvre à 1200 px (tauri.conf.json) : c'est CETTE largeur qui doit
+   être confortable, pas seulement les petites (tests/e2e/entete.spec.ts). */
+.app-header { white-space: nowrap; }
+.app-header > * { flex-shrink: 0; }
+.app-header > select { flex-shrink: 1; min-width: 120px; }
+@media (max-width: 1400px) {
+  .app-header { gap: 14px !important; padding: 0 16px !important; }
+  .header-count, .header-shortcut { display: none; }
+}
+@media (max-width: 1150px) {
+  .app-header { gap: 10px !important; }
+  .header-gauge-bar { display: none; }
+}
+@media (max-width: 1060px) {
   .app-header { flex-wrap: wrap; height: auto !important; min-height: 52px; padding: 10px 12px !important; gap: 10px !important; }
   .app-header .header-spacer { display: none; }
   .app-header > select { flex: 1 1 160px; min-width: 0; }
